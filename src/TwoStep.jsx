@@ -12,6 +12,13 @@ export async function needsCode() {
   return data?.nextLevel === 'aal2' && data?.currentLevel !== 'aal2';
 }
 
+/** True when this account has a verified authenticator app. */
+export async function hasVerifiedFactor() {
+  const { data, error } = await supabase.auth.mfa.listFactors();
+  if (error) throw error;
+  return (data?.totp ?? []).some(f => f.status === 'verified');
+}
+
 async function verifyCode(factorId, code) {
   const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
   if (error) throw error;
@@ -52,6 +59,62 @@ export function CodeStep({ onDone, onCancel }) {
       <button disabled={busy || !CODE.test(code)}><KeyRound size={17} />{busy ? 'Checking…' : 'Continue'}</button>
     </form>
     <button type="button" className="link-btn" onClick={onCancel}>Use another account</button>
+  </section></main>;
+}
+
+/**
+ * Shown after sign-in to an admin with no authenticator app yet: the panel
+ * opens only once it is set up. Confirming the first code also raises this
+ * session to two-step level. If Supabase refuses to start setup (TOTP turned
+ * off in Auth settings), the admin may continue, with a warning, so a
+ * configuration problem never locks the owner out.
+ */
+export function SetupStep({ onDone, onCancel }) {
+  const [setup, setSetup] = useState(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [unavailable, setUnavailable] = useState(false);
+
+  const start = async () => {
+    setBusy(true); setError('');
+    const { data, error: enrollError } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Admin ${Date.now()}` });
+    setBusy(false);
+    if (enrollError) {
+      setUnavailable(true);
+      setError('Two-step sign-in could not start. Check that TOTP is turned on in Supabase Auth settings.');
+      return;
+    }
+    setSetup(data); setCode('');
+  };
+  const confirm = async (event) => {
+    event.preventDefault(); setBusy(true); setError('');
+    try {
+      await verifyCode(setup.id, code);
+      await onDone();
+    } catch (e) {
+      setError(friendly(e, 'We could not check your code. Try again.'));
+      setBusy(false);
+    }
+  };
+
+  return <main className="login-shell"><section className="login-card">
+    <div className="brand-mark"><ShieldCheck size={27} /></div>
+    <p className="eyebrow">Ujuzi Kidigitali</p><h1>Set up two-step sign-in</h1>
+    {setup ? <form onSubmit={confirm}>
+      <p className="login-copy">Scan this with Google Authenticator or a similar app, then enter the code it shows.</p>
+      <img src={setup.totp.qr_code} alt="QR code for your authenticator app" width={180} height={180} />
+      <p className="muted">Or enter this key by hand: <code>{setup.totp.secret}</code></p>
+      <CodeField value={code} onChange={setCode} />
+      {error && <div className="form-error">{error}</div>}
+      <button disabled={busy || !CODE.test(code)}><KeyRound size={17} />{busy ? 'Checking…' : 'Confirm and open the panel'}</button>
+    </form> : <>
+      <p className="login-copy">Admin accounts need a code from an authenticator app as well as the password. It takes one minute.</p>
+      {error && <div className="form-error">{error}</div>}
+      <button onClick={start} disabled={busy}><KeyRound size={17} />{busy ? 'Starting…' : 'Set it up now'}</button>
+      {unavailable && <button type="button" className="link-btn" onClick={() => onDone({ skipped: true })}>Continue without it for now</button>}
+    </>}
+    <button type="button" className="link-btn" onClick={onCancel}>Sign out</button>
   </section></main>;
 }
 

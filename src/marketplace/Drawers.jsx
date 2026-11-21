@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BadgeCheck, CheckCircle2, Download, ExternalLink, FileText, Film, HardDrive, Phone, PlayCircle } from 'lucide-react';
 import { Avatar, Dialog, Drawer, Pill, Skeleton, bytes, day, fileUrl, money, phone, rpc, useData, when } from './parts';
+import { openSafe, safeHref } from '../security';
 
 const minutes = (s) => (s ? `${Math.round(s / 60)} min` : '');
 
@@ -9,7 +10,7 @@ function FileButton({ label, moduleId, assetId, icon: Icon = Download }) {
   const [error, setError] = useState('');
   const open = async () => {
     setBusy(true); setError('');
-    try { window.open(await fileUrl({ moduleId, assetId }), '_blank', 'noopener'); } catch (e) { setError(e.message); }
+    try { openSafe(await fileUrl({ moduleId, assetId })); } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   };
   return <>
@@ -23,7 +24,7 @@ function VideoPreview({ lesson }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (lesson.video_url) {
-    return <a className="mkt-link" href={lesson.video_url} target="_blank" rel="noreferrer"><ExternalLink />{new URL(lesson.video_url).hostname.replace(/^www\./, '')} video</a>;
+    return <a className="mkt-link" href={safeHref(lesson.video_url)} target="_blank" rel="noreferrer"><ExternalLink />{new URL(lesson.video_url).hostname.replace(/^www\./, '')} video</a>;
   }
   if (!lesson.video) return <span className="mkt-warn">No video</span>;
   if (src) return <video className="mkt-video" src={src} controls autoPlay preload="metadata" />;
@@ -91,7 +92,7 @@ export function CourseReview({ id, onClose, onChanged }) {
         </div>
         {c.review_note && <div className="mkt-note"><b>Last note:</b> {c.review_note}</div>}
         <section className="mkt-section"><h3>Description</h3><p className="mkt-prose">{c.description || <span className="mkt-warn">No description</span>}</p></section>
-        {c.community_url && <section className="mkt-section"><h3>Community link</h3><a className="mkt-link" href={c.community_url} target="_blank" rel="noreferrer"><ExternalLink />{c.community_url}</a></section>}
+        {c.community_url && <section className="mkt-section"><h3>Community link</h3><a className="mkt-link" href={safeHref(c.community_url)} target="_blank" rel="noreferrer"><ExternalLink />{c.community_url}</a></section>}
         <section className="mkt-section">
           <h3>Modules <small>{data.lessons.length} modules · {questions} questions</small></h3>
           <ol className="mkt-lessons">

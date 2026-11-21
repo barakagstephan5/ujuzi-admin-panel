@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, Eye, EyeOff, FileDown, Plus, Save, Trash2 } from 'lucide-react';
 import { adminCall } from './adminApi';
+import { openSafe } from './security';
 import { makeCover } from './coverImage';
 import MeetingsPanel from './MeetingsPanel';
 import ToolsPanel from './ToolsPanel';
@@ -74,7 +75,7 @@ export function RequestsPanel({ reportError }) {
   useEffect(() => { load(); }, []);
   const status = async (id, value) => { try { await adminCall('admin-commerce', { action: 'request_status', id, status: value }); await load(); } catch (e) { reportError(e.message); } };
   const remove = async (id) => { if (!confirm('Delete this service request?')) return; try { await adminCall('admin-commerce', { action: 'delete_request', id }); await load(); } catch (e) { reportError(e.message); } };
-  const attachment = async (item) => { try { const v = await adminCall('service-upload', { mode: 'get', key: item.attachment_key, filename: item.attachment_name, download: true }); window.open(v.url, '_blank', 'noopener,noreferrer'); } catch (e) { reportError(e.message); } };
+  const attachment = async (item) => { try { const v = await adminCall('service-upload', { mode: 'get', key: item.attachment_key, filename: item.attachment_name, download: true }); openSafe(v.url); } catch (e) { reportError(e.message); } };
   const exportRequest = (item) => { const blob = new Blob([requestMarkdown(item)], { type: 'text/markdown;charset=utf-8' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `${slug(item.name)}-${String(item.id).slice(0, 8)}.md`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
   const rows = filter === 'all' ? data : data.filter((x) => x.status === filter);
   return <section className="card"><div className="card-head row"><div><h2>Service requests</h2><p>Review, export and track client enquiries.</p></div><select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">All</option><option value="new">New</option><option value="contacted">Contacted</option><option value="closed">Closed</option></select></div>{rows.length ? rows.map((item) => <div className="request-card" key={item.id}><div><strong>{item.name} · {item.service}</strong><p>{item.description}</p><small>{item.whatsapp} {item.email && `· ${item.email}`} · {new Date(item.created_at).toLocaleString()}</small></div>{item.attachment_key && <button className="secondary" onClick={() => attachment(item)}><Download />Attachment</button>}<button className="secondary" onClick={() => exportRequest(item)}><FileDown />Markdown</button><select value={item.status} onChange={(e) => status(item.id, e.target.value)}><option value="new">New</option><option value="contacted">Contacted</option><option value="closed">Closed</option></select><button className="danger-link" onClick={() => remove(item.id)}><Trash2 /></button></div>) : <div className="empty">No requests in this status.</div>}</section>;

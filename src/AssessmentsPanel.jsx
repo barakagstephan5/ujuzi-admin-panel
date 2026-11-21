@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from 'lucide-react';
 import { adminCall } from './adminApi';
+import { safeHref } from './security';
 import './assessments.css';
 
 const question = () => ({ kind: 'mcq', question: '', options: ['', '', '', ''], correct_option_index: 0, model_answer: '', points: 1 });
@@ -25,7 +26,7 @@ function Reviews({ items, kind, reload, reportError }) {
       await reload();
     } catch (e) { reportError(e.message); } finally { setBusy(''); }
   };
-  return <div>{items.length ? items.map((item) => <div className="review-card" key={item.id}><div><strong>{item.user_name}</strong><small>{new Date(item.created_at).toLocaleString()} · {item.status}</small><p>{item.note}</p>{(item.links || []).map((link, i) => <a key={i} href={link.url} target="_blank" rel="noreferrer">{link.kind}: {link.url}</a>)}</div><textarea placeholder="Reviewer note" value={note[item.id] ?? item.reviewer_note ?? ''} onChange={(e) => setNote({ ...note, [item.id]: e.target.value })} /><div className="row"><button className="approve" disabled={busy === item.id} onClick={() => review(item, 'approved')}>Approve & notify</button><button className="reject" disabled={busy === item.id} onClick={() => review(item, 'rejected')}>Reject & notify</button>{item.status !== 'pending' && <button className="secondary" disabled={busy === item.id} onClick={() => review(item, 'pending')}>Reopen</button>}</div></div>) : <div className="empty">No submissions waiting for review.</div>}</div>;
+  return <div>{items.length ? items.map((item) => <div className="review-card" key={item.id}><div><strong>{item.user_name}</strong><small>{new Date(item.created_at).toLocaleString()} · {item.status}</small><p>{item.note}</p>{(item.links || []).map((link, i) => <a key={i} href={safeHref(link.url)} target="_blank" rel="noreferrer">{link.kind}: {link.url}</a>)}</div><textarea placeholder="Reviewer note" value={note[item.id] ?? item.reviewer_note ?? ''} onChange={(e) => setNote({ ...note, [item.id]: e.target.value })} /><div className="row"><button className="approve" disabled={busy === item.id} onClick={() => review(item, 'approved')}>Approve & notify</button><button className="reject" disabled={busy === item.id} onClick={() => review(item, 'rejected')}>Reject & notify</button>{item.status !== 'pending' && <button className="secondary" disabled={busy === item.id} onClick={() => review(item, 'pending')}>Reopen</button>}</div></div>) : <div className="empty">No submissions waiting for review.</div>}</div>;
 }
 
 export default function AssessmentsPanel({ reportError }) {

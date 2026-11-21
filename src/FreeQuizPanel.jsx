@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, BookOpen, Check, Copy, Download, ExternalLink, Mic, Plus, RefreshCw, Save, Square, Trash2, Upload, Users, X } from 'lucide-react';
 import { supabase } from './supabase';
 import { adminCall } from './adminApi';
+import { safeHref } from './security';
 import { registerUnsaved } from './unsavedChanges';
 import { useConfirm } from './confirmDialog';
 import {
@@ -163,7 +164,7 @@ function EbookField({ url, onChange }) {
       <span className="fq-label">E-book (PDF)</span>
       <div className="fq-voice-row">
         {busy ? <span className="fq-muted">Uploading the e-book…</span> : url ? <>
-          <a className="fq-btn" href={url} target="_blank" rel="noreferrer"><ExternalLink />Open</a>
+          <a className="fq-btn" href={safeHref(url)} target="_blank" rel="noreferrer"><ExternalLink />Open</a>
           <label className="fq-btn"><Upload />Replace<input type="file" accept="application/pdf,.pdf" onChange={pick} hidden /></label>
         </> : <label className="fq-btn"><Upload />Upload PDF<input type="file" accept="application/pdf,.pdf" onChange={pick} hidden /></label>}
       </div>

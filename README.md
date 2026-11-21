@@ -12,9 +12,18 @@ learner application and never stores a Supabase service-role key in the UI.
 - campaign audience preview and typed `SEND` confirmation
 - campaign history and delivery-result counts
 
-The legacy `E:\Downloads\index.html` remains a migration reference for larger
-authoring tools that are not in this first phase. Do not deploy that legacy
-file because it stores a Supabase service-role key in browser local storage.
+## Security rules
+
+- Never put a service-role or secret key in this panel. The old HTML admin
+  page (`admin.html/Admin.html`) asked for one and kept it in localStorage. It
+  was removed on 21 Nov 2026; see `../Learning App/docs/API_KEY_ROTATION.md`.
+- Every admin must set up two-step sign-in (an authenticator app) before the
+  panel opens. Turn on "Require it for every admin" once everyone is ready, so
+  the server also refuses admin sessions without a code.
+- The session lives in this browser tab only (sessionStorage). Closing the tab
+  signs out, and 30 minutes without activity signs out.
+- Links that learners or instructors supply open only if they are http(s)
+  addresses (`src/security.js`).
 
 ## Local setup
 
