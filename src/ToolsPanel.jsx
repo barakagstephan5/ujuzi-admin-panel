@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import {
   ArrowDown, ArrowUp, BookOpen, Calculator, ChartColumn, Eye, EyeOff, FileSpreadsheet, FileText, Globe, Image, LayoutTemplate,
   Megaphone, Package, Palette, PenTool, Plus, Presentation, Save, Sparkles, Trash2, Upload, Video, WandSparkles, X,
+  Check, ExternalLink, Undo2, Ban,
 } from 'lucide-react';
 import { supabase } from './supabase';
 import { adminCall } from './adminApi';
 import { makeCover } from './coverImage';
 import { useConfirm } from './confirmDialog';
+import { safeHref } from './security';
 import './tools.css';
 
 // Tools in the app's Library (Library > Tools): the owner's web apps, opened
@@ -106,6 +108,60 @@ function Editor({ initial, onSaved, onClose }) {
   );
 }
 
+const STATUS = { pending: 'Waiting for you', published: 'In the Library', rejected: 'Rejected' };
+
+// Instructors' tools (sent from the app's Tools tab). Nothing reaches learners
+// until it is approved here; a published tool can be taken down at any time.
+// Each tool opens outside the app, in the phone's browser, with no file bridge.
+function CreatorTools({ reportError }) {
+  const [rows, setRows] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmBox, ask] = useConfirm();
+  const load = async () => {
+    try { setRows(await rpc('admin_creator_tools')); } catch (e) { reportError(e.message); setRows([]); }
+  };
+  useEffect(() => { load(); }, []);
+  const review = async (t, publish) => {
+    if (!publish && t.status === 'published' && !(await ask(`Take "${t.name}" out of the Library?`,
+      { action: 'Take down', danger: true, detail: 'Learners stop seeing it within about a minute. You can put it back later.' }))) return;
+    setBusy(true);
+    try { await rpc('review_creator_tool', { p_id: t.id, p_publish: publish }); await load(); }
+    catch (e) { reportError(e.message); } finally { setBusy(false); }
+  };
+  const waiting = rows?.filter((t) => t.status === 'pending').length ?? 0;
+  return (
+    <section className="card tl">
+      {confirmBox}
+      <div className="tl-head">
+        <div>
+          <h2>Instructors' tools{waiting ? ` (${waiting} waiting)` : ''}</h2>
+          <p className="tl-muted">Open each link and check it before approving. Approved tools show the instructor's name, and learners can message them on WhatsApp.</p>
+        </div>
+      </div>
+      {!rows ? <div className="loading">Loading…</div> : !rows.length ? <div className="empty">No tools from instructors yet.</div> : rows.map((t) => {
+        const href = safeHref(t.url);
+        return (
+          <div className="tl-item" key={t.id}>
+            <span className="tl-icon"><img src={safeHref(t.image_url)} alt="" /></span>
+            <div className="tl-item-main">
+              <strong>{t.name}</strong>
+              <small>{t.creator}{t.handle ? ` (@${t.handle})` : ''} · {STATUS[t.status] || t.status} · WhatsApp +{t.whatsapp}</small>
+              {t.description && <small>{t.description}</small>}
+              {href ? <a href={href} target="_blank" rel="noopener noreferrer"><small><ExternalLink width={12} height={12} /> {href}</small></a> : <small>Link not shown: not a web address</small>}
+            </div>
+            {t.status === 'pending' && <>
+              <button type="button" className="tl-btn primary" disabled={busy} onClick={() => review(t, true)}><Check />Approve</button>
+              <button type="button" className="tl-btn" disabled={busy} onClick={() => review(t, false)}><X />Reject</button>
+            </>}
+            {t.status === 'published' && <button type="button" className="tl-btn" disabled={busy} onClick={() => review(t, false)}><Ban />Take down</button>}
+            {t.status === 'rejected' && <button type="button" className="tl-btn" disabled={busy} onClick={() => review(t, true)}><Undo2 />Publish</button>}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 export default function ToolsPanel({ reportError }) {
   const [tools, setTools] = useState(null);
   const [editing, setEditing] = useState(null);
@@ -136,6 +192,7 @@ export default function ToolsPanel({ reportError }) {
     return <Editor initial={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />;
   }
   return (
+    <>
     <section className="card tl">
       {confirmBox}
       <div className="tl-head">
@@ -157,5 +214,7 @@ export default function ToolsPanel({ reportError }) {
         </div>
       ))}
     </section>
+    <CreatorTools reportError={reportError} />
+    </>
   );
 }
