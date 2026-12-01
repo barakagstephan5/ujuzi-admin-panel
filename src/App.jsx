@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LockKeyhole, ShieldCheck } from 'lucide-react';
 import { hasSupabaseConfig, supabase } from './supabase';
 import AdminPage from './AdminPage';
-import { CodeStep, SetupStep, hasVerifiedFactor, needsCode } from './TwoStep';
 import { createIdleWatch } from './security';
 
 const SIGNED_OUT_IDLE = 'You were signed out after 30 minutes without activity.';
@@ -36,18 +35,13 @@ function Login({ onSignedIn, notice }) {
   </section></main>;
 }
 
-// What the screen shows: 'loading', 'login', 'code' (enter a code),
-// 'setup' (set up an authenticator app first) or 'panel'.
+// What the screen shows: 'loading', 'login' or 'panel'.
 export default function App() {
   const [view, setView] = useState('loading');
   const [notice, setNotice] = useState('');
-  // Set when two-step setup could not start (Supabase TOTP off), so the
-  // admin is not sent back to the setup screen in a loop.
-  const setupSkipped = useRef(false);
 
   const signOut = async (message = '') => {
     await supabase.auth.signOut();
-    setupSkipped.current = false;
     setNotice(message);
     setView('login');
   };
@@ -55,20 +49,14 @@ export default function App() {
   // Decides where a signed-in session goes. Returns a message when the account
   // may not use the panel (and signs it out).
   const route = async (stillWanted = () => true) => {
-    // Admin rights can depend on the code, so the code comes before the admin check.
-    if (await needsCode()) { if (stillWanted()) setView('code'); return ''; }
     const { data: allowed, error } = await supabase.rpc('is_admin');
     if (!stillWanted()) return '';
     if (error || allowed !== true) {
-      const message = 'This account has no admin access. If it is an admin account, two-step sign-in may need setting up first: ask another admin.';
+      const message = 'This account has no admin access.';
       await signOut(message);
       return message;
     }
-    let ready = setupSkipped.current;
-    if (!ready) {
-      try { ready = await hasVerifiedFactor(); } catch { ready = false; }
-    }
-    if (stillWanted()) { setNotice(''); setView(ready ? 'panel' : 'setup'); }
+    setNotice(''); setView('panel');
     return '';
   };
 
@@ -110,10 +98,6 @@ export default function App() {
     <p className="login-copy">Create <code>.env.local</code> in the Admin Panel folder and set <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code>, then restart the development server.</p>
   </section></main>;
   if (view === 'loading') return <main className="splash"><div className="spinner" />Checking secure session…</main>;
-  if (view === 'code') return <CodeStep onDone={() => route()} onCancel={() => signOut()} />;
-  if (view === 'setup') return <SetupStep
-    onDone={(result) => { if (result?.skipped) setupSkipped.current = true; return route(); }}
-    onCancel={() => signOut()} />;
   if (view === 'login') return <Login notice={notice} onSignedIn={() => route()} />;
   return <AdminPage onSignOut={() => signOut()} />;
 }

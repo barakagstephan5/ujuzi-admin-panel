@@ -12,7 +12,6 @@ import PackagesPanel from './PackagesPanel';
 import MarketplacePanel from './marketplace/MarketplacePanel';
 import CommunityChat from './CommunityChat';
 import FreeQuizPanel from './FreeQuizPanel';
-import { TwoStepPanel } from './TwoStep';
 import AppUpdatesPanel from './AppUpdatesPanel';
 import PortfolioPanel from './PortfolioPanel';
 import { confirmDiscard } from './unsavedChanges';
@@ -126,7 +125,6 @@ export default function AdminPage({ onSignOut }) {
       <button className={tab === 'cms' ? 'active' : ''} onClick={() => go('cms')}><BookOpen />Landing CMS</button>
       <button className={tab === 'portfolio' ? 'active' : ''} onClick={() => go('portfolio')}><UserRound />Portfolio</button>
       <button className={tab === 'appupdates' ? 'active' : ''} onClick={() => go('appupdates')}><Smartphone />App updates</button>
-      <button className={tab === 'security' ? 'active' : ''} onClick={() => go('security')}><ShieldCheck />Security</button>
     </nav>
     {error && <div className="alert error"><XCircle />{error}</div>}{loading && tab === 'overview' && <div className="loading">Loading admin data…</div>}
     {!loading && tab === 'overview' && <><section className="metrics"><Metric icon={Users} label="Registered users" value={metrics.users} /><Metric icon={CheckCircle2} label="Paid users" value={metrics.paidUsers} tone="green" /><Metric icon={BookOpen} label="Published courses" value={`${metrics.publishedCourses ?? 0}/${metrics.courses ?? 0}`} tone="blue" /><Metric icon={BarChart3} label="Enrollments" value={metrics.enrollments} tone="orange" /><Metric icon={Mail} label="Email audience" value={metrics.emailAudience} tone="violet" /><Metric icon={MessageSquareText} label="SMS audience" value={metrics.smsAudience} tone="teal" /></section><section className="card"><div className="card-head"><h2>Recent campaigns</h2><p>Only users who explicitly opted in are included.</p></div>{!overview?.campaigns?.length ? <div className="empty">No campaigns sent yet.</div> : <div className="history">{overview.campaigns.map((item) => <div className="history-row" key={item.id}><span className={`channel ${item.channel}`}>{item.channel === 'email' ? <Mail /> : <MessageSquareText />}</span><div><strong>{item.name}</strong><small>{new Date(item.created_at).toLocaleString()}{item.channel === 'sms' && item.sms_provider ? ` · ${item.sms_provider === 'sprint' ? 'Sprint' : 'NextSMS'}` : ''}</small></div><div className="counts"><strong>{item.sent_count}/{item.recipient_count}</strong><small>{item.status}</small></div></div>)}</div>}</section></>}
@@ -140,7 +138,6 @@ export default function AdminPage({ onSignOut }) {
     {tab === 'packages' && <PackagesPanel />}
     {tab === 'cms' && <LandingCMS />}
     {tab === 'portfolio' && <PortfolioPanel />}
-    {tab === 'security' && <TwoStepPanel />}
     {tab === 'appupdates' && <AppUpdatesPanel reportError={setError} />}
     {tab === 'marketplace' && <MarketplacePanel />}
     {tab === 'shop' && <CommercePanel reportError={setError} />}
