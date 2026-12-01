@@ -56,3 +56,6 @@
 :root[data-theme="dark"] .tl-icons button.active { background: #13213d; border-color: #93c5fd; color: #93c5fd; box-shadow: 0 0 0 2px #93c5fd inset; }
 :root[data-theme="dark"] .tl-item { border-color: #283044; }
 :root[data-theme="dark"] .tl-error { background: #3b1219; color: #fda4af; }
+
+/* Packages a tool comes with (checkboxes kept out of .tl-field, whose input style is for text). */
+.tl-packages { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-top: -4px; }

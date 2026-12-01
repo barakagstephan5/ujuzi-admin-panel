@@ -14,7 +14,9 @@ import './tools.css';
 // Tools in the app's Library (Library > Tools): the owner's web apps, opened
 // inside the mobile app with no address bar. The database checks everything
 // again (admin_app_tool_*); the app only ever sees names, lines and icons, and
-// gets a tool's link when a signed-in learner opens it.
+// gets a tool's link when a signed-in learner opens it. A tool can come with
+// chosen packages: the database then gives its link only to those members
+// (Premium includes Business, as with courses), lifetime accounts and admins.
 
 export const TOOL_ICONS = {
   presentation: Presentation, package: Package, 'file-text': FileText, image: Image, video: Video, 'pen-tool': PenTool,
@@ -35,19 +37,34 @@ const fileBase64 = (file) => new Promise((resolve, reject) => {
   reader.readAsDataURL(file);
 });
 
-const blank = () => ({ name: '', description: '', url: '', icon: 'sparkles', image_url: '', is_active: true });
+const blank = () => ({ name: '', description: '', url: '', icon: 'sparkles', image_url: '', is_active: true, package_ids: [] });
+
+// Who opens a tool, as the database worked it out (opens_for: the ticked
+// packages and those above them): "Premium only", "Business and Premium",
+// or everyone when no package is ticked.
+export function packagesLabel(tool) {
+  const names = (tool.opens_for || []).map((p) => p.name || p.id);
+  if (!names.length) return 'Everyone signed in';
+  return names.length === 1 ? `${names[0]} only` : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
 
 function ToolIcon({ tool, size = 22 }) {
   const Icon = TOOL_ICONS[tool.icon] || Sparkles;
   return <span className="tl-icon">{tool.image_url ? <img src={tool.image_url} alt="" /> : <Icon width={size} height={size} />}</span>;
 }
 
-function Editor({ initial, onSaved, onClose }) {
-  const [tool, setTool] = useState(initial ? { ...blank(), ...initial, image_url: initial.image_url || '' } : blank());
+function Editor({ initial, packages, onSaved, onClose }) {
+  const [tool, setTool] = useState(initial
+    ? { ...blank(), ...initial, image_url: initial.image_url || '', package_ids: initial.package_ids || [] } : blank());
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const set = (key, value) => setTool((t) => ({ ...t, [key]: value }));
+  const togglePackage = (id) => setTool((t) => ({
+    ...t, package_ids: t.package_ids.includes(id) ? t.package_ids.filter((x) => x !== id) : [...t.package_ids, id],
+  }));
+  // Packages on sale, plus any no longer on sale that this tool still comes with.
+  const choices = (packages || []).filter((p) => !p.archived || tool.package_ids.includes(p.id));
 
   const uploadLogo = async (e) => {
     const file = e.target.files?.[0];
@@ -68,7 +85,13 @@ function Editor({ initial, onSaved, onClose }) {
     if (!/^https:\/\/\S+$/.test(tool.url.trim())) return setError('The link must start with https://');
     setBusy(true);
     try {
-      onSaved(await rpc('admin_app_tool_save', { p_tool: { ...tool, url: tool.url.trim() } }));
+      // Without the package list the tool keeps the packages it has.
+      const { package_ids: packageIds, ...rest } = tool;
+      const saved = await rpc('admin_app_tool_save', { p_tool: { ...rest, url: tool.url.trim(), ...(packages ? { package_ids: packageIds } : {}) } });
+      if (packages && packageIds.length && !Array.isArray(saved?.package_ids)) {
+        throw new Error('The tool was saved, but not its packages: the database update for packages is not live yet.');
+      }
+      onSaved(saved);
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
 
@@ -97,6 +120,18 @@ function Editor({ initial, onSaved, onClose }) {
           {tool.image_url && !uploading && <button type="button" className="tl-btn danger" onClick={() => set('image_url', '')}><Trash2 />Remove</button>}
         </div>
       </div>
+      <div className="tl-field">Who can open it
+        <span className="tl-muted">Tick the packages this tool comes with. Premium members also open Business tools, as with courses. With none ticked, everyone signed in can open it. Lifetime accounts open every tool.</span>
+      </div>
+      {!packages ? <p className="tl-muted">Loading the packages… If they do not load, close and open the tool again. Saving now keeps its packages as they are.</p>
+        : <div className="tl-packages">
+          {choices.map((p) => (
+            <label className="tl-check" key={p.id}>
+              <input type="checkbox" checked={tool.package_ids.includes(p.id)} onChange={() => togglePackage(p.id)} />
+              {p.name}{p.archived ? ' (archived)' : !p.active ? ' (not on sale)' : ''}
+            </label>
+          ))}
+        </div>}
       <label className="tl-check"><input type="checkbox" checked={tool.is_active} onChange={(e) => set('is_active', e.target.checked)} />Show in the app</label>
       {error && <p className="tl-error" role="alert">{error}</p>}
       <div className="tl-actions">
@@ -164,6 +199,7 @@ function CreatorTools({ reportError }) {
 
 export default function ToolsPanel({ reportError }) {
   const [tools, setTools] = useState(null);
+  const [packages, setPackages] = useState(null);
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   const [confirmBox, ask] = useConfirm();
@@ -171,7 +207,10 @@ export default function ToolsPanel({ reportError }) {
   const load = async () => {
     try { setTools(await rpc('admin_app_tools')); } catch (e) { reportError(e.message); }
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    rpc('admin_package_catalog').then((c) => setPackages(c?.packages || [])).catch((e) => reportError(e.message));
+  }, []);
 
   const act = async (work) => {
     setBusy(true);
@@ -189,7 +228,7 @@ export default function ToolsPanel({ reportError }) {
   };
 
   if (editing) {
-    return <Editor initial={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />;
+    return <Editor initial={editing === 'new' ? null : editing} packages={packages} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />;
   }
   return (
     <>
@@ -204,7 +243,7 @@ export default function ToolsPanel({ reportError }) {
           <ToolIcon tool={t} />
           <div className="tl-item-main">
             <strong>{t.name}</strong>
-            <small>{t.description || 'No short line'} · {t.is_active ? 'Shown' : 'Hidden'} · opened {Number(t.open_count || 0).toLocaleString()} {Number(t.open_count) === 1 ? 'time' : 'times'}</small>
+            <small>{t.description || 'No short line'} · {t.is_active ? 'Shown' : 'Hidden'} · {packagesLabel(t)} · opened {Number(t.open_count || 0).toLocaleString()} {Number(t.open_count) === 1 ? 'time' : 'times'}</small>
           </div>
           <button type="button" className="tl-round" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label="Move up"><ArrowUp /></button>
           <button type="button" className="tl-round" disabled={busy || i === tools.length - 1} onClick={() => move(i, 1)} aria-label="Move down"><ArrowDown /></button>
