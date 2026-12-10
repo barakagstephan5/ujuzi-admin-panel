@@ -14,9 +14,12 @@ const REVIEW_REASONS = {
   historical_completed: 'The provider reported an old payment as completed. It was not applied automatically. Check it, then apply or refund it.',
   missing_provider_reference: 'The provider never confirmed that this checkout started. It no longer blocks the learner after 6 hours.',
   historical_pending: 'An old payment is still pending at the provider.',
+  cart_item_not_delivered: 'A cart was paid, but the items named here could not be opened (removed while the learner was paying, or already theirs). The rest of the cart opened. Send back the amount shown, then resolve it as refunded.',
+  wrong_amount: 'The provider reported another amount or currency than this cart costs (the amount shown), so nothing was opened. Check at the provider what arrived, send it back, then resolve it as refunded.',
 };
 const REASON_FILTERS = [['', 'All reasons'], ['completed_not_applied', 'Money received, not applied'], ['historical_completed', 'Old payment completed'],
-  ['missing_provider_reference', 'Provider never confirmed'], ['historical_pending', 'Old, still pending']];
+  ['missing_provider_reference', 'Provider never confirmed'], ['historical_pending', 'Old, still pending'],
+  ['cart_item_not_delivered', 'Cart item not opened'], ['wrong_amount', 'Cart paid with another amount']];
 const PRIORITY = { 1: 'Money received', 2: 'Money possibly received', 3: 'No provider reference', 4: 'Historical' };
 const RESOLUTION_LABELS = { applied: 'Applied', refunded: 'Refunded', dismissed: 'No action needed', other: 'Other' };
 const RESOLUTIONS = {
@@ -34,7 +37,7 @@ function describeCheck(d) {
       : 'The provider confirms this payment completed, and access was applied.';
     return d.status === 'PENDING' ? 'The provider says this payment is still pending.' : `The provider reports: ${status}.`;
   }
-  if (d.provider_check === 'final') return `Already settled (${status}${held ? '; money received, waiting to be applied' : ''}). No provider lookup was needed.`;
+  if (d.provider_check === 'final') return `Already settled (${status}${held ? '; money received, waiting for you' : ''}). No provider lookup was needed.`;
   if (d.provider_check === 'throttled') return `Checked moments ago. Last known status: ${status}. Try again in ${d.retry_after_seconds || 20} seconds.`;
   if (d.provider_check === 'unavailable') return `Could not verify with the provider right now. Last known status: ${status}.`;
   if (d.provider_check === 'no_reference') return `No provider reference was stored, so the provider cannot be asked. Last known status: ${status}.`;
@@ -347,7 +350,7 @@ export default function AccessPanel({ reportError }) {
           {REASON_FILTERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
         <select aria-label="Payment type" value={filters.kind} onChange={(e) => { const next = { ...filters, kind: e.target.value }; setFilters(next); loadReview({ filter: next }); }}>
-          <option value="">All payment types</option><option value="subscription">Packages</option><option value="shop">Shop</option><option value="meeting">Live sessions</option>
+          <option value="">All payment types</option><option value="subscription">Packages</option><option value="shop">Shop</option><option value="cart">Carts</option><option value="meeting">Live sessions</option>
         </select>
         <input aria-label="Exact payment reference or learner email" placeholder="Exact payment reference or learner email" value={filters.search} onChange={(e) => setFilters({ ...filters, search: e.target.value })} />
         <button type="submit" className="secondary"><Search />Search</button>

@@ -180,6 +180,8 @@ function Sales({ onChanged }) {
   const [refund, setRefund] = useState(null);
   const list = useData(() => rpc('admin_marketplace_sales', { p_status: status, p_limit: 200 }), [status]);
   const total = (list.data || []).reduce((n, x) => n + (x.status === 'COMPLETED' ? x.amount : 0), 0);
+  // UJC-…-2 is the second item of the payment Snippe knows as UJC-….
+  const cart = /^(UJC-.+)-\d+$/.exec(refund?.merchant_reference || '')?.[1];
   return <div className="mkt-card">
     <div className="mkt-toolbar">
       <Chips value={status} onChange={setStatus} options={[{ value: 'COMPLETED', label: 'Paid' }, { value: 'PENDING', label: 'Waiting' },
@@ -201,7 +203,7 @@ function Sales({ onChanged }) {
         ))}
       </div>}
     {refund && <Dialog title={`Refund ${money(refund.amount)}?`} danger reason confirmLabel="Mark refunded"
-      message={`${refund.buyer} loses access to "${refund.item_title}" and the instructor's share is reversed. Send the money back to ${phone(refund.phone) || 'the buyer'} yourself in Snippe.`}
+      message={`${refund.buyer} loses access to "${refund.item_title}" and the instructor's share is reversed. Send the money back to ${phone(refund.phone) || 'the buyer'} yourself in Snippe.${cart ? ` It was one item of the cart payment ${cart}, so send back ${money(refund.amount)} only.` : ''}`}
       onConfirm={(note) => rpc('admin_refund_purchase', { p_purchase: refund.id, p_reason: note }).then(() => { list.reload(); onChanged(); })}
       onClose={() => setRefund(null)} />}
   </div>;
