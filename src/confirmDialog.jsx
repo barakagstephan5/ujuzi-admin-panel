@@ -41,7 +41,8 @@ function ConfirmBox({ message, detail, action, danger, onAnswer }) {
   }, [onAnswer]);
   // Drawn at the top of the page, so no card around it can move or clip it.
   return createPortal(
-    <div className="cd-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onAnswer(false); }}>
+    // The second press of a double click on the button that opened the box is not an answer.
+    <div className="cd-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && e.detail < 2) onAnswer(false); }}>
       <div className="cd-box" role="alertdialog" aria-modal="true" aria-labelledby="cd-message">
         <p id="cd-message" className="cd-message">{message}</p>
         {detail && <p className="cd-detail">{detail}</p>}

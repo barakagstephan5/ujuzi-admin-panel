@@ -3,6 +3,7 @@ import { Download, Eye, EyeOff, FileDown, Plus, Save, Trash2 } from 'lucide-reac
 import { adminCall } from './adminApi';
 import { openSafe } from './security';
 import { makeCover } from './coverImage';
+import { useConfirm } from './confirmDialog';
 import MeetingsPanel from './MeetingsPanel';
 import ToolsPanel from './ToolsPanel';
 import './commerce.css';
@@ -27,6 +28,7 @@ export function CommercePanel({ reportError }) {
   const [data, setData] = useState({ products: [], services: [], materials: [], requests: [] });
   const [edit, setEdit] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [confirmBox, ask] = useConfirm();
   const load = async () => { setBusy(true); try { setData(await adminCall('admin-commerce', { action: 'list' })); } catch (e) { reportError(e.message); } finally { setBusy(false); } };
   useEffect(() => { load(); }, []);
 
@@ -45,7 +47,20 @@ export function CommercePanel({ reportError }) {
       setEdit(null); await load();
     } catch (e) { reportError(e.message); } finally { setBusy(false); }
   };
-  const remove = async (item) => { if (!confirm(`Delete “${item.title}”?`)) return; try { await adminCall('admin-commerce', { action: 'delete', table: tab, id: item.id }); await load(); } catch (e) { reportError(e.message); } };
+  const remove = async (item) => {
+    if (!(await ask(`Delete “${item.title}”?`, { action: 'Delete', danger: true }))) return;
+    setBusy(true); reportError('');
+    try { await adminCall('admin-commerce', { action: 'delete', table: tab, id: item.id }); await load(); }
+    catch (e) {
+      setBusy(false);
+      reportError(`“${item.title}”: ${e.message}`); // Also seen from another tab, where the question below cannot open.
+      // Learners have this item or are paying for it, so the server keeps it.
+      if (e.code !== 'item_in_use' || !item.is_active) return;
+      const hide = await ask(e.message, { action: 'Hide it', danger: true, detail: 'Hiding takes it out of the Library for everyone, also for learners who have it. All payments stay saved.' });
+      reportError('');
+      if (hide) await toggle(item);
+    }
+  };
   const toggle = async (item) => { try { await adminCall('admin-commerce', { action: 'save', table: tab, item: { ...item, is_active: !item.is_active } }); await load(); } catch (e) { reportError(e.message); } };
 
   return <><div className="subnav">{Object.keys(labels).map((key) => <button className={tab === key ? 'active' : ''} onClick={() => { setTab(key); setEdit(null); }} key={key}>{labels[key]}</button>)}</div>
@@ -60,6 +75,7 @@ export function CommercePanel({ reportError }) {
       <label className="inline-check"><input type="checkbox" checked={edit.is_active !== false} onChange={(e) => setEdit({ ...edit, is_active: e.target.checked })} />Active</label>
       <div className="row"><button className="secondary" onClick={() => setEdit(null)}>Cancel</button><button className="primary" disabled={busy || !edit.title || (!edit.id && tab === 'products' && !edit._file) || (!edit.id && tab === 'materials' && !edit._file)} onClick={save}><Save />{busy ? 'Saving…' : 'Save'}</button></div>
     </section> : <section className="card"><div className="card-head row"><div><h2>{labels[tab]}</h2><p>Manage the learner-facing catalog.</p></div><button className="primary" onClick={() => setEdit({ ...blanks[tab] })}><Plus />Add</button></div>{busy ? <div className="loading">Loading…</div> : data[tab].length ? data[tab].map((item) => <div className="catalog-row" key={item.id}><div><strong>{item.title}</strong><small>{item.is_active ? 'Active' : 'Hidden'}{item.sort_order != null ? ` · order ${item.sort_order}` : ''}{item.is_special ? ' · special' : ''}{item.is_free ? ' · free' : ''}</small></div><button className="secondary" onClick={() => toggle(item)}>{item.is_active ? <EyeOff /> : <Eye />}{item.is_active ? 'Hide' : 'Show'}</button><button className="secondary" onClick={() => setEdit({ ...item })}>Edit</button><button className="danger-link" onClick={() => remove(item)}><Trash2 />Delete</button></div>) : <div className="empty">No {labels[tab].toLowerCase()} yet.</div>}</section>}
+    {confirmBox}
   </>;
 }
 
